@@ -2,7 +2,6 @@ import './styles.css';
 import { slideDurationMs, slides } from './slides.js';
 
 const assetBaseUrl = (import.meta.env && import.meta.env.BASE_URL) || '/';
-const orderRotationMs = 8000;
 
 const refs = {
   root: document.documentElement,
@@ -15,13 +14,6 @@ const refs = {
   audience: document.querySelector('#audience'),
   focus: document.querySelector('#focus'),
   note: document.querySelector('#note'),
-  orderPanel: document.querySelector('#orderPanel'),
-  orderQr: document.querySelector('#orderQr'),
-  orderTitle: document.querySelector('#orderTitle'),
-  orderAvailability: document.querySelector('#orderAvailability'),
-  orderDetail: document.querySelector('#orderDetail'),
-  orderLink: document.querySelector('#orderLink'),
-  orderProgress: document.querySelector('#orderProgress'),
   slideProgress: document.querySelector('#slideProgress'),
   progressFill: document.querySelector('#progressFill'),
   pauseToggle: document.querySelector('#pauseToggle'),
@@ -38,8 +30,6 @@ let manualPaused = params.get('pause') === '1' || params.get('pause') === 'true'
 let resizeTimeoutId;
 let touchStartX;
 let touchStartY;
-let orderRotationTimerId;
-let activeOrderContext;
 
 function normalizeIndex(index) {
   return ((index % slides.length) + slides.length) % slides.length;
@@ -117,55 +107,23 @@ function renderCollection(slide) {
   const scene = document.createElement('div');
   scene.className = 'collection-scene';
 
-  if (slide.media.backgroundItems?.length) {
-    const backdrop = document.createElement('div');
-    backdrop.className = 'collection-backdrop';
-    backdrop.setAttribute('aria-hidden', 'true');
-
-    slide.media.backgroundItems.forEach((item) => {
-      const card = document.createElement('article');
-      card.className = 'collection-backdrop-card';
-
-      const label = document.createElement('span');
-      label.className = 'collection-backdrop-label';
-      label.textContent = item.label || 'Titel';
-
-      const title = document.createElement('strong');
-      title.textContent = item.title;
-
-      const author = document.createElement('span');
-      author.className = 'collection-backdrop-author';
-      author.textContent = item.author || '';
-
-      card.append(label, title, author);
-      backdrop.append(card);
-    });
-
-    scene.append(backdrop);
-  }
-
   const grid = document.createElement('section');
-  grid.className = 'collection-grid';
-  grid.setAttribute('aria-label', `${slide.title}: ${slide.media.items.length} Buchtipps`);
-  grid.style.setProperty('--collection-count', slide.media.items.length);
-  const cards = [];
+  const isSingle = slide.media.items.length === 1;
+  grid.className = isSingle ? 'collection-grid collection-grid--single' : 'collection-grid';
+  grid.setAttribute(
+    'aria-label',
+    isSingle
+      ? `${slide.title}: Buchtipp zum direkten Bestellen`
+      : `${slide.title}: zwei Buchtipps zum direkten Bestellen`
+  );
 
   slide.media.items.forEach((item, index) => {
-    preloadImage(item.src, index === 0 ? 'high' : 'low');
+    preloadImage(item.src, 'high');
+    preloadImage(getQrSource(item.isbn), 'high');
 
     const card = document.createElement('article');
     card.className = 'collection-card';
-    card.tabIndex = 0;
-    card.setAttribute('role', 'button');
-    card.setAttribute('aria-pressed', 'false');
-    card.setAttribute('aria-label', `QR-Code für ${item.title} zum Bestellen anzeigen`);
-    card.addEventListener('click', () => showOrderItem(index, true));
-    card.addEventListener('keydown', (event) => {
-      if (event.key === 'Enter' || event.key === ' ') {
-        event.preventDefault();
-        showOrderItem(index, true);
-      }
-    });
+    card.setAttribute('aria-label', `${item.title} von ${item.author}: QR-Code zum Bestellen`);
 
     const cover = document.createElement('div');
     cover.className = 'collection-cover';
@@ -175,8 +133,11 @@ function renderCollection(slide) {
     image.alt = item.alt || `Cover von ${item.title}`;
     image.decoding = 'async';
     image.loading = 'eager';
-    image.fetchPriority = index === 0 ? 'high' : 'low';
+    image.fetchPriority = 'high';
     image.addEventListener('error', () => card.classList.add('is-missing'), { once: true });
+
+    const content = document.createElement('div');
+    content.className = 'collection-content';
 
     const details = document.createElement('div');
     details.className = 'collection-details';
@@ -193,20 +154,61 @@ function renderCollection(slide) {
     author.className = 'collection-author';
     author.textContent = item.author;
 
+    const focusText = item.focus || '';
+    const focus = document.createElement('p');
+    focus.className = 'collection-focus';
+    focus.textContent = focusText;
+    focus.hidden = !focusText;
+
+    const order = document.createElement('div');
+    order.className = 'collection-order';
+
+    const qr = document.createElement('div');
+    qr.className = 'collection-qr';
+
+    const qrImage = document.createElement('img');
+    qrImage.src = getQrSource(item.isbn);
+    qrImage.alt = `QR-Code zum Bestellen von ${item.title} im Onlineshop`;
+    qrImage.width = 420;
+    qrImage.height = 420;
+    qrImage.decoding = 'sync';
+    qrImage.loading = 'eager';
+    qrImage.fetchPriority = 'high';
+    qrImage.addEventListener('error', () => card.classList.add('is-qr-missing'), { once: true });
+
+    const orderCopy = document.createElement('div');
+    orderCopy.className = 'collection-order-copy';
+
     const orderCue = document.createElement('p');
     orderCue.className = 'collection-order-cue';
-    orderCue.textContent = 'QR-Code scannen →';
+    orderCue.textContent = isSingle ? 'Scannen & bestellen' : 'Jetzt scannen & bestellen';
+
+    const availability = document.createElement('p');
+    availability.className = 'collection-availability';
+    availability.textContent = item.availability?.label || 'Abholung im Laden';
+
+    qr.append(qrImage);
+    orderCopy.append(orderCue, availability);
+    if (!isSingle) {
+      const shopLink = document.createElement('a');
+      shopLink.className = 'collection-shop-link';
+      shopLink.href = item.shopUrl;
+      shopLink.target = '_blank';
+      shopLink.rel = 'noopener noreferrer';
+      shopLink.textContent = 'Im Shop öffnen';
+      orderCopy.append(shopLink);
+    }
+    order.append(qr, orderCopy);
 
     cover.append(image);
-    details.append(label, title, author, orderCue);
-    card.append(cover, details);
+    details.append(label, title, author, focus);
+    content.append(details, order);
+    card.append(cover, content);
     grid.append(card);
-    cards.push(card);
   });
 
   scene.append(grid);
   refs.visual.append(scene);
-  return cards;
 }
 
 function renderVideo(slide) {
@@ -244,11 +246,55 @@ function renderVideo(slide) {
   return video;
 }
 
+function renderCommunity(slide) {
+  refs.visual.dataset.media = 'community-card';
+  const card = document.createElement('div');
+  card.className = 'community-panel';
+
+  if (slide.nextEvent) {
+    const label = document.createElement('p');
+    label.className = 'community-panel__eyebrow';
+    label.textContent = slide.nextEvent.eyebrow;
+
+    const day = document.createElement('p');
+    day.className = 'community-panel__day';
+    day.textContent = slide.nextEvent.day;
+
+    const meta = document.createElement('p');
+    meta.className = 'community-panel__meta';
+    meta.textContent = slide.nextEvent.meta;
+
+    const divider = document.createElement('div');
+    divider.className = 'community-panel__divider';
+
+    const title = document.createElement('p');
+    title.className = 'community-panel__title';
+    title.textContent = slide.nextEvent.title;
+
+    const topic = document.createElement('p');
+    topic.className = 'community-panel__topic';
+    topic.textContent = slide.nextEvent.topic;
+
+    const place = document.createElement('p');
+    place.className = 'community-panel__place';
+    place.textContent = slide.nextEvent.place;
+
+    card.append(label, day, meta, divider, title, topic, place);
+  }
+
+  refs.visual.append(card);
+}
+
 function renderVisual(slide) {
   refs.visual.replaceChildren();
   refs.visual.textContent = '';
-  refs.visual.dataset.media = slide.media?.kind || 'symbol';
-  refs.visual.toggleAttribute('aria-hidden', slide.media?.kind !== 'collection');
+  refs.visual.dataset.media = slide.media?.kind || (slide.type === 'community' ? 'community-card' : 'symbol');
+  refs.visual.toggleAttribute('aria-hidden', slide.media?.kind !== 'collection' && slide.type !== 'community');
+
+  if (slide.type === 'community' && slide.nextEvent) {
+    renderCommunity(slide);
+    return null;
+  }
 
   if (slide.media?.kind === 'image' && slide.media.src) {
     renderImage(slide);
@@ -275,90 +321,6 @@ function renderVisual(slide) {
 
 function getQrSource(isbn) {
   return `${assetBaseUrl}qr/${encodeURIComponent(isbn)}.svg`;
-}
-
-function stopOrderRotation() {
-  if (orderRotationTimerId) {
-    window.clearInterval(orderRotationTimerId);
-    orderRotationTimerId = undefined;
-  }
-}
-
-function clearOrderPanel() {
-  stopOrderRotation();
-  activeOrderContext = undefined;
-  refs.orderPanel.hidden = true;
-  refs.orderQr.removeAttribute('src');
-  refs.orderQr.alt = '';
-  refs.orderTitle.textContent = '';
-  refs.orderAvailability.textContent = '';
-  refs.orderDetail.textContent = '';
-  refs.orderLink.removeAttribute('href');
-  refs.orderLink.textContent = '';
-  refs.orderProgress.textContent = '';
-}
-
-function startOrderRotation() {
-  stopOrderRotation();
-
-  if (!activeOrderContext || activeOrderContext.items.length < 2 || isPaused() || reducedMotionQuery.matches) {
-    return;
-  }
-
-  orderRotationTimerId = window.setInterval(() => {
-    if (!activeOrderContext) {
-      stopOrderRotation();
-      return;
-    }
-
-    showOrderItem(activeOrderContext.index + 1);
-  }, orderRotationMs);
-}
-
-function showOrderItem(index, restartRotation = false) {
-  if (!activeOrderContext) {
-    return;
-  }
-
-  const { items, cards } = activeOrderContext;
-  const normalizedIndex = ((index % items.length) + items.length) % items.length;
-  const item = items[normalizedIndex];
-
-  if (!item?.isbn || !item.shopUrl) {
-    return;
-  }
-
-  activeOrderContext.index = normalizedIndex;
-  cards.forEach((card, cardIndex) => {
-    const isActive = cardIndex === normalizedIndex;
-    card.classList.toggle('is-order-active', isActive);
-    card.setAttribute('aria-pressed', String(isActive));
-  });
-
-  refs.orderQr.src = getQrSource(item.isbn);
-  refs.orderQr.alt = `QR-Code zum Bestellen von ${item.title} im Onlineshop`;
-  refs.orderTitle.textContent = item.title;
-  refs.orderAvailability.textContent = item.availability?.label || 'Abholung im Laden';
-  refs.orderDetail.textContent = item.availability?.detail || 'Lieferbarkeit im Shop prüfen';
-  refs.orderLink.href = item.shopUrl;
-  refs.orderLink.textContent = `„${item.title}“ im Shop öffnen`;
-  refs.orderProgress.textContent = `${normalizedIndex + 1} von ${items.length}`;
-  refs.orderProgress.hidden = items.length < 2;
-
-  if (restartRotation) {
-    startOrderRotation();
-  }
-}
-
-function setupOrderPanel(items, cards) {
-  if (!items?.length || !cards?.length) {
-    return;
-  }
-
-  activeOrderContext = { items, cards, index: 0 };
-  refs.orderPanel.hidden = false;
-  showOrderItem(0);
-  startOrderRotation();
 }
 
 function setOptionalText(ref, value) {
@@ -586,18 +548,29 @@ function renderSlide(index) {
   setOptionalText(refs.kicker, slide.kicker);
   refs.title.textContent = slide.title;
   refs.author.textContent = slide.author;
+  setOptionalText(refs.author, slide.author);
   setOptionalText(refs.audience, slide.audience);
   setClampedText(refs.focus, slide.focus);
+  refs.slide.querySelector('.community-list')?.remove();
+  if (slide.type === 'community' && Array.isArray(slide.communityItems) && slide.communityItems.length) {
+    const list = document.createElement('ul');
+    list.className = 'community-list';
+    slide.communityItems.forEach((entry) => {
+      const li = document.createElement('li');
+      const strong = document.createElement('strong');
+      strong.textContent = entry.heading;
+      const span = document.createElement('span');
+      span.textContent = entry.text;
+      li.append(strong, span);
+      list.append(li);
+    });
+    refs.note.before(list);
+  }
   setOptionalText(refs.note, slide.note);
   updateProgress(index);
   updatePauseButton();
-  clearOrderPanel();
   renderParticles(slide, index);
   const visualResult = renderVisual(slide);
-
-  if (slide.type === 'collection') {
-    setupOrderPanel(slide.media?.items, visualResult);
-  }
 
   const mediaElement = visualResult instanceof HTMLVideoElement ? visualResult : null;
 
@@ -637,7 +610,6 @@ function setPaused(nextPaused) {
   if (manualPaused) {
     params.set('pause', '1');
     window.clearTimeout(advanceTimeoutId);
-    stopOrderRotation();
   } else {
     params.delete('pause');
   }
@@ -763,7 +735,6 @@ document.addEventListener('visibilitychange', () => {
     renderCurrentSlide();
   } else {
     stopParticleAnimation();
-    stopOrderRotation();
   }
 });
 

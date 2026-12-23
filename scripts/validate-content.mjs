@@ -13,8 +13,6 @@ assert(Array.isArray(slides), 'slides must be an array');
 assert(slides.length >= 8, 'slideshow should contain at least 8 slides');
 assert(slideDurationMs >= 20000, 'slides should stay visible long enough for shop-window reading');
 
-const fullBookTitles = new Set(slides.filter((slide) => slide.type === 'book').map((slide) => slide.title));
-
 slides.forEach((slide, index) => {
   for (const field of ['type', 'eyebrow', 'title', 'author', 'symbol']) {
     assert(typeof slide[field] === 'string' && slide[field].trim(), `slide ${index + 1} is missing ${field}`);
@@ -45,25 +43,16 @@ slides.forEach((slide, index) => {
     assert(['image', 'collection', 'video', 'instagram'].includes(slide.media.kind), `slide ${index + 1} has unsupported media kind`);
 
     if (slide.media.kind === 'collection') {
-      assert(Array.isArray(slide.media.items) && slide.media.items.length >= 1, `collection slide ${index + 1} needs at least one book`);
-      assert(Array.isArray(slide.media.backgroundItems), `collection slide ${index + 1} needs decorative background titles`);
-      assert(slide.media.backgroundItems.length >= 3, `collection slide ${index + 1} needs at least three decorative background titles`);
-
-      const foregroundTitles = new Set(slide.media.items.map((item) => item.title));
-
-      slide.media.backgroundItems.forEach((item, itemIndex) => {
-        assert(typeof item.label === 'string' && item.label.trim(), `collection slide ${index + 1}, background title ${itemIndex + 1} is missing label`);
-        assert(typeof item.title === 'string' && item.title.trim(), `collection slide ${index + 1}, background title ${itemIndex + 1} is missing title`);
-        assert(typeof item.author === 'string' && item.author.trim(), `collection slide ${index + 1}, background title ${itemIndex + 1} is missing author`);
-        assert(!foregroundTitles.has(item.title), `collection slide ${index + 1}, background title ${itemIndex + 1} duplicates a foreground title`);
-        assert(!fullBookTitles.has(item.title), `collection slide ${index + 1}, background title ${itemIndex + 1} duplicates a full book slide`);
-      });
+      assert(Array.isArray(slide.media.items) && slide.media.items.length === 1, `collection slide ${index + 1} needs exactly one book`);
+      const collectionIsbns = new Set();
 
       slide.media.items.forEach((item, itemIndex) => {
         assert(typeof item.title === 'string' && item.title.trim(), `collection slide ${index + 1}, book ${itemIndex + 1} is missing title`);
         assert(typeof item.author === 'string' && item.author.trim(), `collection slide ${index + 1}, book ${itemIndex + 1} is missing author`);
         assert(typeof item.src === 'string' && item.src.trim(), `collection slide ${index + 1}, book ${itemIndex + 1} is missing media src`);
         assert(/^97\d{11}$/.test(item.isbn), `collection slide ${index + 1}, book ${itemIndex + 1} needs a valid ISBN-13`);
+        assert(!collectionIsbns.has(item.isbn), `collection slide ${index + 1} needs different books and QR codes`);
+        collectionIsbns.add(item.isbn);
         assert(
           item.shopUrl === `https://schnelsener-buechereck.buchhandlung.de/shop/articleByEan/${item.isbn}`,
           `collection slide ${index + 1}, book ${itemIndex + 1} needs its direct shop URL`
@@ -98,8 +87,8 @@ const posterCount = slides.filter((slide) => slide.type === 'poster').length;
 const communityCount = slides.filter((slide) => slide.type === 'community').length;
 const videoCount = slides.filter((slide) => slide.media?.kind === 'video').length;
 assert(bookCount === 0, 'keep individual book slides out of the condensed shop-window rotation');
-assert(collectionCount === 8, 'show eight substantial editorial overview slides');
-assert(posterCount === 3, 'show three deliberate shop-window slogans');
+assert(collectionCount >= 8, 'show at least eight substantial editorial overview slides');
+assert(posterCount >= 3, 'show at least three deliberate shop-window slogans');
 assert(communityCount === 1, 'show the restored community slide');
 assert(instagramCount === 0, 'keep Instagram slides disabled for the live version');
 assert(videoCount === 0, 'keep video slides disabled for the live version');

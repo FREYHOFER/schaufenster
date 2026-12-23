@@ -1,11 +1,11 @@
-// Aktualisiert am 08.08.2026: veraltete Bestsellerplatzierungen durch belegte Erscheinungsdaten ersetzt.
-export const slideDurationMs = 42000;
+// Aktualisiert am 23.12.2026: 1 Buch pro Folie, echte Klappentext-Auszüge, Diogenes-Sprüche, neue Keller-/Buchclub-Folie.
+export const slideDurationMs = 20000;
 
 const BASE = (import.meta.env && import.meta.env.BASE_URL) || '/';
 const SHOP_BASE_URL = 'https://schnelsener-buechereck.buchhandlung.de/shop';
 
 const pickupAvailability = {
-  label: 'Ladenabholung möglich',
+  label: 'Abholung im Laden',
   detail: 'Lieferbarkeit und Abholtermin im Shop prüfen'
 };
 
@@ -17,60 +17,12 @@ function orderDetails(isbn, availability = pickupAvailability) {
   };
 }
 
-const instagramVideos = [
-  ['DXKQgubDRUv', ['#405de6', '#fdc468']],
-  ['DXpCJ0dDOGM', ['#f77737', '#c13584']],
-  ['DXue7IDDYYr', ['#0fb6b8', '#274690']],
-  ['DX2xGasMNje', ['#f9d976', '#f39f86']],
-  ['DYNOTEJtbae', ['#34e89e', '#0f3443']],
-  ['DYYa_gRILUz', ['#ffecd2', '#f18f7b']],
-  ['DYZuBN-N_JB', ['#1d2b64', '#f8cdda']],
-  ['DYm62eJNoRg', ['#232526', '#cf6f4e']],
-  ['DY7O4HlNi0B', ['#405de6', '#fdc468']]
-];
-
-function bookSlide({
-  month,
-  title,
-  author,
-  focus,
-  palette,
-  symbol,
-  isbn,
-  availability,
-  durationMs = 40000
-}) {
-  const coverSrc = `${BASE}media/covers/${isbn}.jpg`;
-
-  return {
-    type: 'book',
-    eyebrow: month,
-    kicker: '',
-    title,
-    author,
-    audience: '',
-    focus: `${focus.trim().replace(/[.!?…]+$/, '')} …`,
-    note: '',
-    palette,
-    symbol,
-    ...orderDetails(isbn, availability),
-    durationMs,
-    media: {
-      kind: 'image',
-      src: coverSrc,
-      coverSrc,
-      alt: `Cover von ${title}`
-    }
-  };
-}
-
 function posterSlide({
   title,
-  author = 'Schnelsener Büchereck',
-  audience = '',
-  note = 'Schnelsener Büchereck, die Eckbuchhandlung um die Ecke.',
+  author = '',
+  note = 'Schnelsener Büchereck – die Eckbuchhandlung um die Ecke.',
   palette = ['#7cc7c2', '#ef9f8f'],
-  durationMs = 26000
+  durationMs = 18000
 }) {
   return {
     type: 'poster',
@@ -79,7 +31,7 @@ function posterSlide({
     kicker: '',
     title,
     author,
-    audience,
+    audience: '',
     focus: '',
     note,
     palette,
@@ -88,56 +40,14 @@ function posterSlide({
   };
 }
 
-function collectionSlide({
-  eyebrow,
-  title,
-  author,
-  palette,
-  symbol,
-  books,
-  backgroundTitles = [],
-  durationMs = 40000
-}) {
-  return {
-    type: 'collection',
-    eyebrow,
-    kicker: '',
-    title,
-    author,
-    audience: '',
-    focus: '',
-    note: '',
-    palette,
-    symbol,
-    durationMs,
-    media: {
-      kind: 'collection',
-      backgroundItems: backgroundTitles.map((item) => ({
-        label: item.label,
-        title: item.title,
-        author: item.author
-      })),
-      items: books.map((book) => ({
-        title: book.title,
-        author: book.author,
-        label: book.eyebrow.split('·').slice(1).join('·').trim(),
-        isbn: book.isbn,
-        shopUrl: book.shopUrl,
-        availability: book.availability,
-        src: book.media.coverSrc,
-        alt: book.media.alt
-      }))
-    }
-  };
-}
-
-function topicBook({ eyebrow, title, author, isbn, availability }) {
+function topicBook({ eyebrow = '', title, author, isbn, focus = '', availability }) {
   const coverSrc = `${BASE}media/covers/${isbn}.jpg`;
 
   return {
     eyebrow,
     title,
     author,
+    focus,
     ...orderDetails(isbn, availability),
     media: {
       kind: 'image',
@@ -148,440 +58,320 @@ function topicBook({ eyebrow, title, author, isbn, availability }) {
   };
 }
 
-function instagramMoment([shortcode, palette], index) {
-  return {
-    type: 'instagram',
-    eyebrow: 'Instagram',
+function singleBookSlides({
+  eyebrow,
+  title,
+  palette,
+  symbol,
+  books,
+  durationMs = 20000
+}) {
+  const total = books.length;
+
+  return books.map((book, index) => ({
+    type: 'collection',
+    eyebrow: total > 1 ? `${eyebrow} · ${index + 1}/${total}` : eyebrow,
     kicker: '',
-    title: 'Folgt uns auf Instagram',
-    author: '@schnelsener_buechereck',
+    title,
+    author: title,
+    audience: '',
     focus: '',
     note: '',
-    source: 'Instagram / @schnelsener_buechereck',
     palette,
-    symbol: 'IG',
-    durationMs: 22000,
+    symbol,
+    durationMs,
     media: {
-      kind: 'video',
-      src: `${BASE}media/instagram/${shortcode}.mp4`,
-      alt: `Instagram-Video ${index + 1} vom Schnelsener Büchereck`,
-      sourceUrl: `https://www.instagram.com/p/${shortcode}/`,
-      loop: true
+      kind: 'collection',
+      items: [
+        {
+          title: book.title,
+          author: book.author,
+          label: book.eyebrow,
+          focus: book.focus || '',
+          isbn: book.isbn,
+          shopUrl: book.shopUrl,
+          availability: book.availability,
+          src: book.media.coverSrc,
+          alt: book.media.alt
+        }
+      ]
     }
-  };
+  }));
 }
 
-const bookSlides = [
-  bookSlide({
-    month: 'Manga · ab 10 · Neu seit 26. Mai 2026',
-    title: 'One Piece 112',
-    author: 'Eiichiro Oda',
-    audience: 'Für Manga-Fans ab 10',
-    focus:
-      'Die Strohhutbande erreicht endlich Elban, die sagenumwobene Insel der Riesen. Robin erlebt ein lang ersehntes Wiedersehen, während eine mysteriöse Box und Ruffys nächste Herausforderung schon neues Chaos ankündigen.',
-    note:
-      'Der Start des Elban-Arcs: große Abenteuer, viel Witz und echte Gefühle für Fans ab 10 Jahren.',
-    palette: ['#f3d459', '#317d9c'],
-    symbol: '☠',
-    isbn: '9783551804976',
-    durationMs: 42000
-  }),
-  bookSlide({
-    month: 'Manga · ab 14 · Neu seit 30. Juni 2026',
-    title: 'Sakamoto Days 22',
-    author: 'Yuto Suzuki',
-    audience: 'Für Anime- und Actionfans ab 14',
-    focus:
-      'Tenkyu hat es auf die Wahrsagerin Atari abgesehen. Als Shin sieht, wie brutal sie verletzt wird, gerät das Familiencredo der Sakamotos ins Wanken: Kann er diejenigen schützen, die ihm wichtig sind, ohne zu töten?',
-    note:
-      'Rasante Actionkomödie um einen Auftragskiller im Fast-Ruhestand – passend zum Anime-Hype.',
-    palette: ['#f4c94c', '#333948'],
-    symbol: '⚡',
-    isbn: '9783551808165',
-    durationMs: 41000
-  }),
-  bookSlide({
-    month: 'Manga · ab 12 · Neu seit 28. Juli 2026',
-    title: 'PandoraHearts Pearls 6',
-    author: 'Jun Mochizuki',
-    focus:
-      'Als Spross einer Adelsfamilie verbringt Oz seine Zeit damit, seinem Freund und Diener Gilbert Schwierigkeiten zu machen. Dann wird er von drei schwarzen Gestalten in die Unterwelt namens Abyss gestoßen.',
-    palette: ['#d8c0b6', '#49313d'],
-    symbol: '♜',
-    isbn: '9783551028891',
-    durationMs: 40000
-  }),
-  bookSlide({
-    month: 'Manga · ab 12 · Neu seit 30. Juni 2026',
-    title: 'Shinobi Undercover 1',
-    author: 'Ippon Takegushi & Santa Mitarashi',
-    audience: 'Für Comedy- und Ninja-Fans ab 12',
-    focus:
-      'Der junge Ninja Yodaka soll die schüchterne Aoi beschützen. Dafür muss er undercover an ihre Highschool – eine Mission, bei der Schulalltag, soziale Ängste und Ninja-Pflichten herrlich kollidieren.',
-    note:
-      'Ein frischer Serienstart zwischen Action, Comedy und Slice of Life für Leser*innen ab 12.',
-    palette: ['#f4df68', '#552f5b'],
-    symbol: '忍',
-    isbn: '9783551808240',
-    durationMs: 40000
-  }),
-  bookSlide({
-    month: 'Romantasy · ab 16 · Neu seit 1. April 2026',
-    title: 'The Wolf King',
-    author: 'Lauren Palphreyman',
-    audience: 'Für Romantasy-Leser*innen ab 16',
-    focus:
-      'Prinzessin Aurora soll einen grausamen Lord heiraten. Nachdem sie einem jungen Wolf das Leben rettet, entführt Alpha Callum sie in das wilde Land jenseits der Grenze – und mitten in einen Krieg zwischen Menschen und Werwolf-Clans.',
-    note:
-      'Knistern, Gefahr und verfeindete Welten: ein zugänglicher Romantasy-Auftakt ab 16 Jahren.',
-    palette: ['#23364b', '#d39b67'],
-    symbol: '🐺',
-    isbn: '9783551586759',
-    durationMs: 42000
-  }),
-  bookSlide({
-    month: 'Graphic Novel · ab 12 · Neu seit 23. Juli 2026',
-    title: 'Heartstopper Volume 6',
-    author: 'Alice Oseman',
-    focus:
-      'Jeder in der Schule kennt Nick und Charlie. Aber es ist Nicks letztes Jahr an der Truham Highschool und so langsam gewöhnt er sich an den Gedanken, ab dem Sommer in Leeds zu studieren. Charlie geht derweil ganz in seiner neuen Aufgabe als Schülersprecher auf.',
-    palette: ['#f3d3df', '#d67a93'],
-    symbol: '♡',
-    isbn: '9783732022779',
-    durationMs: 41000
-  }),
-  bookSlide({
-    month: 'Romantasy · ab 14 · Erscheint 31. August 2026',
-    title: 'Embrace the Serpent',
-    author: 'Sunya Mara',
-    audience: 'Für Fantasy-Fans ab 14',
-    focus:
-      'Saphira kann die Magie aus Edelsteinen wecken und lebt damit im Verborgenen. Als der gefürchtete Schlangenkönig nach ihr suchen lässt, gerät sie zwischen ein gnadenloses Kaiserreich, einen rätselhaften Herrscher und dessen charmanten Jäger.',
-    note:
-      'Magie, Verrat und verbotene Gefühle in einer Standalone-Romantasy ab 14 Jahren.',
-    palette: ['#1d4b46', '#d9aa6a'],
-    symbol: '🐍',
-    isbn: '9783551587251',
-    availability: {
-      label: 'Vorbestellung',
-      detail: 'Abholung nach Erscheinen – Termin im Shop prüfen'
-    },
-    durationMs: 42000
-  }),
-  bookSlide({
-    month: 'Kinderbuch · ab 8 · Neu seit 23. Juli 2026',
-    title: 'Sieben Mal Anders (Band 1) – Adele möchte die Welt umarmen',
-    author: 'Sabine Bohlmann',
-    focus:
-      'Adele und ihre fünf Geschwister wohnen in der Hummelgasse. Ihr Alltag ist ein einziges Abenteuer, doch zum ganz großen Glück fehlt Familie Anders noch ein siebtes Kind. Kurzerhand machen sie sich auf die Suche nach einem neuen Geschwisterchen.',
-    palette: ['#e9d8b4', '#d85f72'],
-    symbol: '7',
-    isbn: '9783743219823',
-    durationMs: 41000
-  }),
-  bookSlide({
-    month: 'Kinderbuch · ab 10 · Neu seit 15. Juni 2026',
-    title: 'Windwalkers (3). Giftige Gefahr',
-    author: 'Katja Brandis',
-    focus:
-      'Sierra will sich auf die Projektwoche an der Redcliff High konzentrieren. Doch die gefährliche Quallenfrau Thanada ist noch immer auf freiem Fuß, und Unbekannte verbreiten immer bedrohlichere Gerüchte über die Schule.',
-    palette: ['#d8e9ef', '#244d6b'],
-    symbol: '🪶',
-    isbn: '9783401607979',
-    durationMs: 40000
-  }),
-  bookSlide({
-    month: 'Kinderbuch · ab 6 · Erscheint 13. August 2026',
-    title: 'Die Perlschweinchen – Ein glitzerndes Geheimnis',
-    author: 'Kira Gembri',
-    focus:
-      'Flo sammelt gern besondere Steine, Federn und bunte Knöpfe. Dann kullert ihm ein winziges schimmerndes Wesen mit Rüsselnase vor die Füße: Knurps, ein Perlschweinchen, das am liebsten funkelndes Futter frisst.',
-    palette: ['#f2d7e6', '#b54f8c'],
-    symbol: '✦',
-    isbn: '9783743223417',
-    availability: {
-      label: 'Vorbestellung',
-      detail: 'Abholung nach Erscheinen – Termin im Shop prüfen'
-    },
-    durationMs: 39000
-  })
-];
-
-const everyDaySlide = posterSlide({
-  title: 'Jeder Tag hat eine Geschichte.',
+const diogenesAmazonasSlide = posterSlide({
+  title: 'Sie müssen nicht zum Amazonas reisen, wenn es Bücher bei Ihnen um die Ecke gibt.',
+  author: 'Diogenes',
   palette: ['#69b9c5', '#f19b76']
 });
 
-const readAgainSlide = posterSlide({
-  title: 'Lies mal wieder.',
+const diogenesLooksSlide = posterSlide({
+  title: 'Wer liest, sieht besser aus.',
+  author: 'Diogenes',
   palette: ['#e4a85d', '#748ab8']
 });
 
-const canYouReadSlide = posterSlide({
-  title: 'Kannst du überhaupt noch lesen?',
-  author: 'Schnelsener Büchereck',
+const diogenesOfflineSlide = posterSlide({
+  title: 'Sie sind nicht online. Loslassen.',
+  author: 'Diogenes',
+  palette: ['#7cc7c2', '#e8a27c']
+});
+
+const diogenesKidsSlide = posterSlide({
+  title: 'Verbieten Sie den Kindern das Lesen. Vielleicht hilft’s.',
+  author: 'Diogenes',
   palette: ['#b99bd5', '#e7c95c']
 });
 
-const currentAffairsSlide = collectionSlide({
-  eyebrow: 'Aktuelles',
-  title: 'Aktuelles',
-  author: 'Neu im August · Bestseller · Vorschau',
+const newYearSlides = singleBookSlides({
+  eyebrow: 'Neujahr',
+  title: 'Neujahr',
+  palette: ['#f2c86b', '#4d8da6'],
+  symbol: '★',
+  durationMs: 21000,
+  books: [
+    topicBook({
+      title: 'Die 1%-Methode',
+      author: 'James Clear',
+      isbn: '9783442178582',
+      focus: 'Praktische Strategien, mit denen man jeden Tag ein kleines Stück besser wird bei dem, was man sich vornimmt.'
+    }),
+    topicBook({
+      eyebrow: 'Jubiläumsausgabe',
+      title: 'Das Café am Rande der Welt',
+      author: 'John Strelecky',
+      isbn: '9783423285827',
+      focus: 'Ein kleines Café mitten im Nirgendwo wird zum Wendepunkt im Leben von John – auf der Speisekarte stehen drei Fragen über das Leben.'
+    }),
+    topicBook({
+      eyebrow: 'Neu 2026',
+      title: 'Gesunder Erfolg ist planbar',
+      author: 'Nina Psenicka',
+      isbn: '9783527512829',
+      focus: 'Als Oberärztin funktioniert Clara Tag für Tag – doch eine zufällige Begegnung stellt die Frage: Was, wenn Erfolg Klarheit statt Anstrengung braucht?'
+    }),
+    topicBook({
+      title: 'Zeit für Fragen im Café am Rande der Welt',
+      author: 'John Strelecky',
+      isbn: '9783423352765',
+      focus: 'John Strelecky beantwortet die großen Fragen seiner Leserinnen und Leser – von Mut und Bestimmung bis zum Sinn des Lebens.'
+    })
+  ]
+});
+
+const currentAffairsSlides = singleBookSlides({
+  eyebrow: 'Aktuell',
+  title: 'Aktuell',
   palette: ['#efc654', '#d85f72'],
   symbol: '!',
-  backgroundTitles: [
-    { label: 'Bestseller', title: 'Die Träume, die wir hatten', author: 'Christiane Hoffmann' },
-    { label: 'Politik', title: 'Der amerikanische Albtraum', author: 'Klaus Brinkbäumer' },
-    { label: 'Vorschau', title: 'Die Perlschweinchen', author: 'Kira Gembri' },
-    { label: 'Manga', title: 'Sakamoto Days 22', author: 'Yuto Suzuki' },
-    { label: 'Vorschau', title: 'Embrace the Serpent', author: 'Sunya Mara' }
-  ],
+  durationMs: 21000,
   books: [
     topicBook({
-      eyebrow: 'Neu seit 15. Juli 2026',
-      title: 'Odyssee',
-      author: 'Homer · übersetzt von Roland Hampe',
-      isbn: '9783150208151'
+      eyebrow: 'Deutscher Buchpreis 2026',
+      title: 'Die Lücken',
+      author: 'Shida Bazyar',
+      isbn: '9783462005011',
+      focus: 'Heimesbach im Hunsrück: neunzig Jahre deutsche Geschichte, die sich in Mauern und Biografien eingenistet haben.'
     }),
-    bookSlides[2],
-    bookSlides[7],
-    bookSlides[8]
-  ],
-  durationMs: 43000
+    topicBook({
+      title: 'Afrika',
+      author: 'Daniel Kehlmann',
+      isbn: '9783498003883',
+      focus: 'Winter 1884: Auf Einladung Bismarcks beraten die Großmächte über Afrika – während der österreichische Gesandte ganz eigene Probleme hat.'
+    }),
+    topicBook({
+      title: 'Broder',
+      author: 'Dörte Hansen',
+      isbn: '9783328604556',
+      focus: 'Broder Bahnsen wollte nie etwas anderes als Bauer werden. Doch den Hof bekommt sein Zwillingsbruder Henning.'
+    }),
+    topicBook({
+      title: 'Der Nachtzug',
+      author: 'Sebastian Fitzek',
+      isbn: '9783426281765',
+      focus: 'Im luxuriösesten Nachtzug der Welt lockt eine Mörderin den Strafverteidiger Adrian Corvin in ein teuflisches Angebot um seinen entführten Sohn.'
+    }),
+    topicBook({
+      title: 'Pony Show',
+      author: 'Juli Zeh',
+      isbn: '9783630878652',
+      focus: 'Eine prominente Verlegerin unter Mordverdacht, ein spektakulärer Schwurgerichtsprozess und die Frage: Wie verhandelbar ist die Wahrheit?'
+    })
+  ]
 });
 
-const mangaCollectionSlide = collectionSlide({
-  eyebrow: 'Manga',
-  title: 'Manga',
-  author: 'Vier neue Bände',
-  palette: ['#f4c94c', '#4e7fac'],
-  symbol: '漫',
-  backgroundTitles: [
-    { label: 'Manga', title: 'Dandadan', author: 'Yukinobu Tatsu' },
-    { label: 'Manga', title: 'Spy x Family', author: 'Tatsuya Endo' },
-    { label: 'Manga', title: 'Kaiju No. 8', author: 'Naoya Matsumoto' },
-    { label: 'Manga', title: 'Jujutsu Kaisen', author: 'Gege Akutami' },
-    { label: 'Manga', title: 'Witch Watch', author: 'Kenta Shinohara' }
-  ],
-  books: bookSlides.slice(0, 4),
-  durationMs: 43000
-});
-
-const youngAdultCollectionSlide = collectionSlide({
-  eyebrow: 'Young Adult',
-  title: 'Young Adult',
-  author: 'Drei neue Titel',
-  palette: ['#b88fc6', '#31403c'],
-  symbol: 'YA',
-  backgroundTitles: [
-    { label: 'Romantasy', title: 'Lightlark', author: 'Alex Aster' },
-    { label: 'Romantasy', title: 'Divine Rivals', author: 'Rebecca Ross' },
-    { label: 'Fantasy', title: 'A Study in Drowning', author: 'Ava Reid' },
-    { label: 'Graphic Novel', title: 'Heartstopper', author: 'Alice Oseman' },
-    { label: 'Fantasy', title: 'Once Upon a Broken Heart', author: 'Stephanie Garber' }
-  ],
-  books: bookSlides.slice(4, 7),
-  durationMs: 41000
-});
-
-const childrenCollectionSlide = collectionSlide({
-  eyebrow: 'Kinder & Familie',
-  title: 'Kinder & Familie',
-  author: 'Vorlesen · ab 3 · ab 8 · ab 10',
-  palette: ['#82c5b5', '#e58572'],
-  symbol: '♡',
-  backgroundTitles: [
-    { label: 'Bilderbuch', title: 'Der Löwe in dir', author: 'Rachel Bright' },
-    { label: 'Kinderbuch', title: 'Die Schule der magischen Tiere', author: 'Margit Auer' },
-    { label: 'Vorlesen', title: 'Das NEINhorn', author: 'Marc-Uwe Kling' },
-    { label: 'Abenteuer', title: 'Woodwalkers', author: 'Katja Brandis' },
-    { label: 'Familie', title: 'Adele', author: 'Sabine Bohlmann' }
-  ],
-  books: bookSlides.slice(7, 10),
-  durationMs: 41000
-});
-
-const politicsSlide = collectionSlide({
-  eyebrow: 'Politik & Weltordnung',
-  title: 'Politik & Weltordnung',
-  author: 'USA · Deutschland · Ukraine · China',
+const politicsSlides = singleBookSlides({
+  eyebrow: 'Sachbuch',
+  title: 'Sachbuch',
   palette: ['#d9bc6f', '#294b5c'],
   symbol: 'P',
-  backgroundTitles: [
-    { label: 'USA', title: 'Demokratie unter Druck', author: 'Macht und Institutionen' },
-    { label: 'Vorschau', title: 'Zerstörungslust', author: 'Carolin Amlinger & Oliver Nachtwey' },
-    { label: 'Europa', title: 'Wenn Russland gewinnt', author: 'Carlo Masala' },
-    { label: 'China', title: 'China und die Neuordnung der Welt', author: 'Susanne Weigelin-Schwiedrzik' },
-    { label: 'Geopolitik', title: 'Machtverschiebungen', author: 'Westen und neue Weltordnung' }
-  ],
+  durationMs: 20000,
   books: [
     topicBook({
-      eyebrow: 'Sachbuch · 2026',
-      title: 'Der amerikanische Albtraum',
-      author: 'Klaus Brinkbäumer',
-      isbn: '9783103977332'
+      title: 'Mein richtiges Leben',
+      author: 'Joachim Sauer',
+      isbn: '9783103977103',
+      focus: 'Joachim Sauer erzählt erstmals persönlich von seinem halben Leben in der DDR, seiner Forscherkarriere und der deutschen Einheit.'
     }),
     topicBook({
-      eyebrow: 'Neu seit 13. Januar 2026',
-      title: 'Reichensteuer',
-      author: 'Gabriel Zucman',
-      isbn: '9783518001387'
+      title: 'Was würde Helmut Schmidt dazu sagen?',
+      author: 'Maischberger, Steinbrück, Karlauf & di Lorenzo',
+      isbn: '9783827016003',
+      focus: 'Vier Wegbegleiter diskutieren, wie Helmut Schmidt heute auf Russland, die USA, Nato und Demokratie blicken würde – ergänzt um Originalzitate.'
     }),
     topicBook({
-      eyebrow: 'Sachbücher des Monats · Platz 1',
       title: 'Die Träume, die wir hatten',
       author: 'Christiane Hoffmann',
-      isbn: '9783406840050'
-    }),
-    topicBook({
-      eyebrow: 'Neu seit 1. April 2026',
-      title: 'Die Welt nach dem Westen',
-      author: 'Daniel Marwecki',
-      isbn: '9783962892395'
+      isbn: '9783406840050',
+      focus: 'Ende der achtziger Jahre studieren junge Frauen Russisch und reisen durch die Sowjetunion. Jahrzehnte später nimmt sich eine von ihnen das Leben.'
     })
-  ],
-  durationMs: 44000
+  ]
 });
 
-const citySlide = collectionSlide({
-  eyebrow: 'Stadt & Zusammenleben',
-  title: 'Mobilität & Stadtentwicklung',
-  author: 'Quartiere · Verkehrswende · öffentlicher Raum',
-  palette: ['#64b7aa', '#e69a64'],
-  symbol: '⌂',
-  backgroundTitles: [
-    { label: 'Stadt', title: 'Die Stadt für alle', author: 'Osamu Okamura' },
-    { label: 'Hamburg', title: 'Quartiere im Wandel', author: 'Stadtentwicklung vor Ort' },
-    { label: 'Verkehr', title: 'Straßen neu denken', author: 'öffentlicher Raum' },
-    { label: 'Klima', title: 'Schwammstadt', author: 'Planen mit Wasser und Grün' },
-    { label: 'Nachbarschaft', title: 'Zusammenleben', author: 'Orte für Begegnung' }
-  ],
-  books: [
-    topicBook({
-      eyebrow: 'Neu seit 28. April 2026',
-      title: 'Urban Transformation Playbook',
-      author: 'Urban Lab',
-      isbn: '9783867748841'
-    }),
-    topicBook({
-      eyebrow: 'Bestseller · Taschenbuch 2023',
-      title: 'Autokorrektur',
-      author: 'Katja Diehl',
-      isbn: '9783596709465'
-    }),
-    topicBook({
-      eyebrow: 'Sachbuch · 2024',
-      title: 'Raus aus der AUTOkratie',
-      author: 'Katja Diehl',
-      isbn: '9783103975772'
-    })
-  ],
-  durationMs: 43000
-});
-
-const bakingSlide = collectionSlide({
-  eyebrow: 'Backen',
-  title: 'Backen',
-  author: 'Kuchen, Brot und Familienküche',
-  palette: ['#f1d4b1', '#8a4f45'],
+const kitchenSlides = singleBookSlides({
+  eyebrow: 'Kochen & Backen',
+  title: 'Kochen & Backen',
+  palette: ['#8fc69f', '#d98a5f'],
   symbol: '♨',
-  backgroundTitles: [
-    { label: 'Klassiker', title: 'Backen macht Freude', author: 'Dr. Oetker' },
-    { label: 'Brot', title: 'Brot backen in Perfektion', author: 'Lutz Geißler' },
-    { label: 'Kuchen', title: 'Kuchen aus der Pfanne', author: 'GU Küchenratgeber' },
-    { label: 'Familie', title: 'Kinderleichte Familienrezepte', author: 'gemeinsam kochen' },
-    { label: 'Handwerk', title: 'Sauerteig', author: 'Zeit, Mehl und Wasser' }
-  ],
+  durationMs: 20000,
   books: [
     topicBook({
-      eyebrow: 'Backbuch',
-      title: 'Teigliebe',
-      author: 'Anna Röpfl',
-      isbn: '9783710605703'
+      eyebrow: 'Vegan',
+      title: 'Rosa kocht grün',
+      author: 'Rosa Roderigo',
+      isbn: '9783758904431',
+      focus: 'Über 80 unkomplizierte vegane Wohlfühlrezepte – von knackigen Salaten bis zu wärmenden Ofengerichten.'
     }),
     topicBook({
-      eyebrow: 'Familienbackbuch · 2025',
-      title: 'Sallys Backen mit Kindern',
-      author: 'Saliha Özcan',
-      isbn: '9783833898563'
-    }),
-    topicBook({
-      eyebrow: 'Neu seit 21. Oktober 2025',
       title: 'Einfach geil Backen',
       author: 'Axel Schmitt',
-      isbn: '9783833899256'
+      isbn: '9783833899256',
+      focus: 'Von indischem Naan bis italienischer Focaccia: unkomplizierte Brotrezepte ohne endlose Zutatenlisten.'
+    }),
+    topicBook({
+      title: 'Sallys Backen mit Kindern',
+      author: 'Saliha Özcan',
+      isbn: '9783833898563',
+      focus: 'Teig rühren, Plätzchen ausstechen, Muffins backen – einfache Rezepte mit wenig Zutaten zum gemeinsamen Ausprobieren.'
     })
-  ],
-  durationMs: 41000
+  ]
 });
 
-const litpromSlide = collectionSlide({
-  eyebrow: 'Weltliteratur',
-  title: 'Litprom',
-  author: 'Drei Titel aus dem Litprom-Katalog 2026',
-  palette: ['#d47aa8', '#62b6aa'],
-  symbol: 'W',
-  backgroundTitles: [
-    { label: 'Übersetzung', title: 'Globale Literaturen', author: 'in deutscher Sprache' },
-    { label: 'Afrika', title: 'Neue Stimmen', author: 'Romane und Erzählungen' },
-    { label: 'Asien', title: 'Gegenwartsliteratur', author: 'aus vielen Sprachen' },
-    { label: 'Lateinamerika', title: 'Literarische Entdeckungen', author: 'übersetzt ins Deutsche' },
-    { label: 'Indigen', title: 'Geschichten und Erinnerung', author: 'Perspektiven weltweit' }
-  ],
+const mangaAndYaSlides = singleBookSlides({
+  eyebrow: 'Manga & Jugend',
+  title: 'Manga & Jugend',
+  palette: ['#f4c94c', '#4e7fac'],
+  symbol: '漫',
+  durationMs: 20000,
   books: [
     topicBook({
-      eyebrow: 'China · Neu seit 28. Mai 2026',
-      title: 'Der große Kanal',
-      author: 'Xu Zechen',
-      isbn: '9783751810715'
+      eyebrow: 'Manga',
+      title: 'One Piece 113',
+      author: 'Eiichiro Oda',
+      isbn: '9783551805225',
+      focus: 'Auf Elban, der Insel der Riesen, hat der Ritterorden der Götter Kinder als Geiseln genommen. Was werden Ruffy und seine Crew tun?'
     }),
     topicBook({
-      eyebrow: 'Japan · Neu seit 20. April 2026',
-      title: 'Heimkehr nach Morioka',
-      author: 'Yuki Ibuki',
-      isbn: '9783458645726'
+      eyebrow: 'Manga',
+      title: 'Sakamoto Days 24',
+      author: 'Yuto Suzuki',
+      isbn: '9783551809902',
+      focus: 'In Japan bricht Chaos aus, und Sakamoto und seine Freunde setzen alles daran, die Ordnung des Alltags wiederherzustellen.'
     }),
     topicBook({
-      eyebrow: 'Japan · Neu seit 10. Februar 2026',
-      title: 'Richtig gutes Essen',
-      author: 'Junko Takase',
-      isbn: '9783755800859'
+      eyebrow: 'Romantasy',
+      title: 'Throne of Ice and Blood',
+      author: 'Marion Blackwood',
+      isbn: '9783736327993',
+      focus: 'Nach dem tödlichen Turnier der Drachenwandler gerät Selena im Palast zwischen ihre Bindung zu Draven und einen aufziehenden Widerstand.'
+    }),
+    topicBook({
+      eyebrow: 'Jugendroman',
+      title: 'So leicht kommen wir nicht davon',
+      author: 'Dorit Linke',
+      isbn: '9783401608532',
+      focus: 'Nach ihrer Flucht in die BRD fällt die Mauer – Hanna kehrt zurück in die DDR und steht zwischen Vergangenheit und neuem Anfang.'
     })
-  ],
-  durationMs: 42000
+  ]
 });
 
-const groupsSlide = {
+const childrenSlides = singleBookSlides({
+  eyebrow: 'Kinder',
+  title: 'Kinder',
+  palette: ['#82c5b5', '#e58572'],
+  symbol: '♡',
+  durationMs: 20000,
+  books: [
+    topicBook({
+      eyebrow: 'ab 10',
+      title: 'Ein Mädchen namens Willow 6: Zwischenzeit',
+      author: 'Sabine Bohlmann',
+      isbn: '9783522509718',
+      focus: 'Willow entdeckt eine zerbrochene Geige im Wald – gemeinsam mit ihren Freundinnen geht sie auf eine Reise durch die Zeit, um Arthur zu retten.'
+    }),
+    topicBook({
+      eyebrow: 'ab 12',
+      title: 'Das verfluchte Gold von Hell Gate',
+      author: 'Davide Morosinotto',
+      isbn: '9783522204101',
+      focus: 'New York, 1927: Ein Toter unter der Eisenbahnbrücke, eine geheimnisvolle Zeichnung und die Spur zu siebzig Truhen voller Gold.'
+    }),
+    topicBook({
+      eyebrow: 'ab 6',
+      title: 'Voll DADA',
+      author: 'Florence Dailleux',
+      isbn: '9783948743635',
+      focus: 'Ein Klapp-Bilderbuch als Metamorphosen-Lege-Spiel: Seiten umklappen und immer neue Figuren und Sätze zusammenmixen.'
+    })
+  ]
+});
+
+const cellarSlide = {
   type: 'community',
-  eyebrow: 'Raum für Ideen',
+  eyebrow: 'Unser Keller',
   kicker: '',
-  title: 'Gruppen gesucht',
-  author: 'Unser Keller möchte genutzt werden',
+  title: 'Buchclub & Raum',
+  author: 'Unten ist Platz für mehr.',
   audience: '',
-  focus:
-    'Lesezirkel, Spielrunde, Schreibtreff, Manga-Club oder Nachbarschaftsgruppe: Wir suchen Menschen, die unten etwas Gutes anfangen wollen.',
-  note: 'Sprecht uns im Laden an, wenn ihr einen regelmäßigen Treff sucht.',
-  palette: ['#17140e', '#05070b'],
+  focus: '',
+  note: 'Anmeldung und Fragen direkt im Laden oder auf Instagram @schnelsener_buechereck.',
+  palette: ['#1b1812', '#0b0e14'],
   symbol: '↘',
-  durationMs: 34000,
-  media: {
-    kind: 'image',
-    src: `${BASE}media/community/groups-reference.png`,
-    alt: 'Eine musizierende Gruppe im Keller des Schnelsener Bücherecks'
+  durationMs: 24000,
+  communityItems: [
+    {
+      heading: 'Schnelsen Buchclub',
+      text: 'Jeden 1. Mittwoch im Monat · gemeinsam Bücher von und über starke Frauen lesen.'
+    },
+    {
+      heading: 'Neuen Buchclub starten?',
+      text: 'Ihr habt Lust auf eine eigene Leserunde? Meldet euch bei uns im Laden.'
+    },
+    {
+      heading: 'Bandraum & ruhige Events',
+      text: 'Unser Keller kann auch als Proberaum oder für ruhige Abende genutzt werden.'
+    }
+  ],
+  nextEvent: {
+    eyebrow: 'Nächster Termin',
+    day: '13. JAN',
+    meta: '2027 · 19:00–21:30 Uhr',
+    title: 'Schnelsen Buchclub',
+    topic: 'Thema: Starke Frauen',
+    place: 'Glißmannweg 7 · Hamburg-Schnelsen'
   }
 };
 
 export const slides = [
-  everyDaySlide,
-  currentAffairsSlide,
-  politicsSlide,
-  citySlide,
-  litpromSlide,
-  mangaCollectionSlide,
-  youngAdultCollectionSlide,
-  childrenCollectionSlide,
-  bakingSlide,
-  groupsSlide,
-  readAgainSlide,
-  canYouReadSlide
+  diogenesAmazonasSlide,
+  ...newYearSlides,
+  diogenesLooksSlide,
+  ...currentAffairsSlides,
+  ...politicsSlides,
+  diogenesOfflineSlide,
+  ...kitchenSlides,
+  ...mangaAndYaSlides,
+  diogenesKidsSlide,
+  ...childrenSlides,
+  cellarSlide
 ];

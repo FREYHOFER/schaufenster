@@ -2,6 +2,7 @@
 
 const os = require('os');
 const path = require('path');
+const { pathToFileURL } = require('url');
 const { chromium } = require('playwright-core');
 
 async function main() {
@@ -56,18 +57,44 @@ function getDefaultBaseUrls() {
 
 async function inspectBaseUrl(browser, baseUrl) {
   const results = [];
+  const { slides } = await import(pathToFileURL(path.join(process.cwd(), 'src', 'slides.js')).href);
+  const collectionTargets = slides
+    .map((slide, index) => ({ slide, slideNumber: index + 1 }))
+    .filter(({ slide }) => slide.type === 'collection')
+    .map(({ slide, slideNumber }) => ({
+      slideNumber,
+      collectionSlug: `${slugify(slide.title)}-${slideNumber}`
+    }));
+  const representativeTargets = collectionTargets.filter((_, index) => index < 4);
 
   for (const target of [
+    { label: 'fire-tv-1080p', viewport: { width: 1920, height: 1080 }, requiresSingleBookLayout: true },
     { label: 'desktop', viewport: { width: 1600, height: 1000 } },
     { label: 'mobile', viewport: { width: 390, height: 844 } },
   ]) {
-    results.push(await inspectCollectionViewport(browser, baseUrl, target, 3, 'politics'));
-    results.push(await inspectCollectionViewport(browser, baseUrl, target, 4, 'city'));
-    results.push(await inspectCollectionViewport(browser, baseUrl, target, 5, 'litprom'));
-    results.push(await inspectCollectionViewport(browser, baseUrl, target, 6, 'manga'));
+    const targets = target.requiresSingleBookLayout ? collectionTargets : representativeTargets;
+
+    for (const collection of targets) {
+      results.push(await inspectCollectionViewport(
+        browser,
+        baseUrl,
+        target,
+        collection.slideNumber,
+        collection.collectionSlug
+      ));
+    }
   }
 
   return results;
+}
+
+function slugify(value) {
+  return value
+    .toLowerCase()
+    .normalize('NFD')
+    .replace(/[\u0300-\u036f]/g, '')
+    .replace(/[^a-z0-9]+/g, '-')
+    .replace(/^-|-$/g, '') || 'collection';
 }
 
 function hasFailedResult(result) {
@@ -77,9 +104,13 @@ function hasFailedResult(result) {
       || result.errorOverlay
       || !result.hasCollectionGrid
       || !result.foregroundCardsVisible
-      || !result.backgroundCardsVisible
-      || result.backgroundTitleCount !== 5
-      || !result.backgroundTitlesDistinctFromForeground
+      || (result.requiresSingleBookLayout && (
+        !result.hasExactlyOneVisibleCard
+        || !result.visibleCardsHaveQrCodes
+        || !result.qrCodesUseSvgUrls
+        || !result.qrCodesLargeEnough
+        || !result.qrCodesInViewport
+      ))
       || !result.hasParticles
       || result.has3dRenderer
       || result.errors.length
@@ -87,19 +118,6 @@ function hasFailedResult(result) {
     );
   }
 
-  return (
-    !result.hasContent
-    || result.errorOverlay
-    || !result.coverReady
-    || !result.coverVisible
-    || !result.coverFromMediaFolder
-    || !result.coverIsJpg
-    || !result.bookBackgroundColored
-    || !result.hasParticles
-    || result.has3dRenderer
-    || result.errors.length
-    || result.failedResources.length
-  );
 }
 
 function makeSlideUrl(baseUrl, slideNumber) {
@@ -108,81 +126,6 @@ function makeSlideUrl(baseUrl, slideNumber) {
   url.searchParams.set('slide', String(slideNumber));
   url.searchParams.set('pause', '1');
   return url.toString();
-}
-
-async function inspectBookViewport(browser, baseUrl, target) {
-  const errors = [];
-  const failedResources = [];
-  const page = await browser.newPage({ viewport: target.viewport, deviceScaleFactor: 1 });
-
-  try {
-    page.on('console', (message) => {
-      if (message.type() === 'error') errors.push(message.text());
-    });
-    page.on('pageerror', (error) => errors.push(error.message));
-    page.on('response', (response) => {
-      if (response.status() >= 400) failedResources.push(`${response.status()} ${response.url()}`);
-    });
-
-    await page.goto(makeSlideUrl(baseUrl, 12), { waitUntil: 'load', timeout: 30000 });
-    await page.waitForFunction(() => {
-      const image = document.querySelector('.cover-image');
-      return image && image.complete && image.naturalWidth > 100 && image.naturalHeight > 100;
-    }, null, { timeout: 30000 });
-    await page.waitForTimeout(400);
-
-    const screenshot = path.join(os.tmpdir(), `schaufenster-book-cover-${target.label}.png`);
-    const result = await page.evaluate(() => {
-      const image = document.querySelector('.cover-image');
-      const visual = document.querySelector('#visual');
-      const slide = document.querySelector('#slide');
-      const imageRect = image.getBoundingClientRect();
-      const imageStyles = window.getComputedStyle(image);
-      const slideStyles = window.getComputedStyle(slide);
-      const renderedWidth = imageRect.width;
-      const renderedHeight = imageRect.height;
-      const naturalWidth = image.naturalWidth;
-      const naturalHeight = image.naturalHeight;
-      const backgroundImage = slideStyles.backgroundImage;
-
-      return {
-        title: document.querySelector('#title')?.textContent || '',
-        hasContent: document.body.innerText.trim().length > 0,
-        errorOverlay: document.querySelectorAll('.vite-error-overlay, #webpack-dev-server-client-overlay').length,
-        visualMedia: visual?.dataset.media || null,
-        slideType: slide?.dataset.type || null,
-        slideTheme: slide?.dataset.theme || null,
-        coverReady: image.complete && naturalWidth > 100 && naturalHeight > 100,
-        coverVisible: Number(imageStyles.opacity || 1) > 0.9 && renderedWidth > 100 && renderedHeight > 100,
-        coverFromMediaFolder: image.currentSrc.includes('/media/covers/'),
-        coverIsJpg: /\.jpg($|\?)/i.test(new URL(image.currentSrc).pathname),
-        bookBackgroundColored: backgroundImage && backgroundImage !== 'none' && backgroundImage.includes('gradient'),
-        hasParticles: !!document.querySelector('.particles'),
-        has3dRenderer: !!document.querySelector('.book-renderer-shell, .book-3d-canvas, canvas.book-3d-canvas'),
-        cover: {
-          src: image.currentSrc,
-          naturalWidth,
-          naturalHeight,
-          renderedWidth,
-          renderedHeight,
-        },
-      };
-    });
-
-    await page.screenshot({ path: screenshot, fullPage: true });
-
-    return {
-      kind: 'book',
-      label: target.label,
-      viewport: target.viewport,
-      ...result,
-      errors,
-      failedResources,
-      screenshot,
-    };
-  } finally {
-    await page.close();
-  }
 }
 
 async function inspectCollectionViewport(browser, baseUrl, target, slideNumber, collectionSlug) {
@@ -201,47 +144,101 @@ async function inspectCollectionViewport(browser, baseUrl, target, slideNumber, 
 
     await page.goto(makeSlideUrl(baseUrl, slideNumber), { waitUntil: 'load', timeout: 30000 });
     await page.waitForFunction(() => {
-      const backgroundCards = document.querySelectorAll('.collection-backdrop-card');
-      const foregroundCards = document.querySelectorAll('.collection-card');
-      return backgroundCards.length === 5 && foregroundCards.length >= 3;
-    }, null, { timeout: 30000 });
-    await page.waitForFunction(() => {
       return Array.from(document.querySelectorAll('.collection-cover img')).every((image) => (
         image.complete && image.naturalWidth > 100 && image.naturalHeight > 100
       ));
     }, null, { timeout: 30000 });
-    await page.waitForFunction(() => {
-      return Array.from(document.querySelectorAll('.collection-card')).every((card) => {
+    await page.waitForFunction((requiresSingleBookLayout) => {
+      const isVisible = (card) => {
         const rect = card.getBoundingClientRect();
         const styles = window.getComputedStyle(card);
-        return rect.width > 100 && rect.height > 140 && Number(styles.opacity || 0) > 0.85;
+        return (
+          rect.width > 100
+          && rect.height > 140
+          && Number(styles.opacity) > 0.85
+          && styles.display !== 'none'
+          && styles.visibility !== 'hidden'
+          && rect.right > 0
+          && rect.bottom > 0
+          && rect.left < window.innerWidth
+          && rect.top < window.innerHeight
+        );
+      };
+      const foregroundCards = Array.from(document.querySelectorAll('.collection-card'));
+      const visibleForegroundCards = foregroundCards.filter(isVisible);
+
+      if (!visibleForegroundCards.length) return false;
+      if (!requiresSingleBookLayout) return true;
+      if (visibleForegroundCards.length !== 1) return false;
+
+      return visibleForegroundCards.every((card) => {
+        const qr = card.querySelector('.collection-qr img');
+        if (!qr || !qr.complete || qr.naturalWidth <= 0 || qr.naturalHeight <= 0) return false;
+
+        const rect = qr.getBoundingClientRect();
+        const styles = window.getComputedStyle(qr);
+        return (
+          Number(styles.opacity) > 0.85
+          && styles.display !== 'none'
+          && styles.visibility !== 'hidden'
+          && rect.width >= 260
+          && rect.height >= 260
+          && rect.left >= 0
+          && rect.top >= 0
+          && rect.right <= window.innerWidth
+          && rect.bottom <= window.innerHeight
+        );
       });
-    }, null, { timeout: 30000 });
+    }, target.requiresSingleBookLayout === true, { timeout: 30000 });
     await page.waitForTimeout(200);
 
     const screenshot = path.join(os.tmpdir(), `schaufenster-collection-${collectionSlug}-${target.label}.png`);
-    const result = await page.evaluate(() => {
+    const result = await page.evaluate((requiresSingleBookLayout) => {
       const slide = document.querySelector('#slide');
       const visual = document.querySelector('#visual');
       const foregroundTitles = Array.from(document.querySelectorAll('.collection-details h2'))
         .map((node) => node.textContent.trim())
         .filter(Boolean);
-      const backgroundCards = Array.from(document.querySelectorAll('.collection-backdrop-card'));
-      const backgroundTitles = backgroundCards
-        .map((node) => node.querySelector('strong')?.textContent.trim())
-        .filter(Boolean);
-      const foregroundTitleSet = new Set(foregroundTitles);
       const foregroundCards = Array.from(document.querySelectorAll('.collection-card'));
-      const visibleForegroundCards = foregroundCards.filter((card) => {
+      const isVisible = (card) => {
         const rect = card.getBoundingClientRect();
         const styles = window.getComputedStyle(card);
-        return rect.width > 100 && rect.height > 140 && Number(styles.opacity || 0) > 0.85;
+        return (
+          rect.width > 100
+          && rect.height > 140
+          && Number(styles.opacity) > 0.85
+          && styles.display !== 'none'
+          && styles.visibility !== 'hidden'
+          && rect.right > 0
+          && rect.bottom > 0
+          && rect.left < window.innerWidth
+          && rect.top < window.innerHeight
+        );
+      };
+      const visibleForegroundCards = foregroundCards.filter(isVisible);
+      const qrCodes = visibleForegroundCards.map((card) => {
+        const image = card.querySelector('.collection-qr img');
+        if (!image) return { missing: true };
+
+        const rect = image.getBoundingClientRect();
+        const styles = window.getComputedStyle(image);
+        const src = image.currentSrc || image.getAttribute('src') || '';
+        const pathname = src ? new URL(src, window.location.href).pathname : '';
+
+        return {
+          src,
+          isSvg: /\.svg$/i.test(pathname),
+          loaded: image.complete && image.naturalWidth > 0 && image.naturalHeight > 0,
+          visible: Number(styles.opacity) > 0.85 && styles.display !== 'none' && styles.visibility !== 'hidden',
+          renderedWidth: rect.width,
+          renderedHeight: rect.height,
+          fullyInViewport: rect.left >= 0
+            && rect.top >= 0
+            && rect.right <= window.innerWidth
+            && rect.bottom <= window.innerHeight,
+        };
       });
-      const visibleBackgroundCards = backgroundCards.filter((card) => {
-        const rect = card.getBoundingClientRect();
-        const styles = window.getComputedStyle(card);
-        return rect.width > 40 && rect.height > 30 && Number(styles.opacity || 0) > 0.05;
-      });
+      const qrSources = qrCodes.map((qr) => qr.src).filter(Boolean);
 
       return {
         title: document.querySelector('#title')?.textContent || '',
@@ -250,17 +247,25 @@ async function inspectCollectionViewport(browser, baseUrl, target, slideNumber, 
         visualMedia: visual?.dataset.media || null,
         slideType: slide?.dataset.type || null,
         slideTheme: slide?.dataset.theme || null,
-        hasCollectionGrid: document.querySelectorAll('.collection-card').length >= 3,
-        foregroundCardsVisible: visibleForegroundCards.length === foregroundCards.length,
-        backgroundTitleCount: backgroundTitles.length,
-        backgroundCardsVisible: visibleBackgroundCards.length === 5,
-        backgroundTitlesDistinctFromForeground: backgroundTitles.every((title) => !foregroundTitleSet.has(title)),
+        requiresSingleBookLayout,
+        hasCollectionGrid: !!document.querySelector('.collection-grid'),
+        foregroundCardCount: foregroundCards.length,
+        visibleForegroundCardCount: visibleForegroundCards.length,
+        foregroundCardsVisible: visibleForegroundCards.length > 0,
+        hasExactlyOneVisibleCard: visibleForegroundCards.length === 1,
+        visibleCardsHaveQrCodes: qrCodes.length === visibleForegroundCards.length
+          && qrCodes.every((qr) => qr.loaded && qr.visible),
+        qrCodesUseSvgUrls: qrCodes.length === 1
+          && qrCodes.every((qr) => qr.isSvg),
+        qrCodesLargeEnough: qrCodes.length === 1
+          && qrCodes.every((qr) => qr.renderedWidth >= 260 && qr.renderedHeight >= 260),
+        qrCodesInViewport: qrCodes.length === 1 && qrCodes.every((qr) => qr.fullyInViewport),
         foregroundTitles,
-        backgroundTitles,
+        qrCodes,
         hasParticles: !!document.querySelector('.particles'),
         has3dRenderer: !!document.querySelector('.book-renderer-shell, .book-3d-canvas, canvas.book-3d-canvas'),
       };
-    });
+    }, target.requiresSingleBookLayout === true);
 
     await page.screenshot({ path: screenshot, fullPage: true });
 
