@@ -3,3 +3,13 @@ dist/
 *.log
 schaufenster-slideshow.png
 .vercel
+
+# Environment files (keep only .env.example in git)
+.env
+.env.*
+!.env.example
+
+# OS / editor artifacts
+.DS_Store
+Thumbs.db
+
